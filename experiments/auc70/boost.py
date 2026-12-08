@@ -15,10 +15,11 @@ from src.tabular import build_model
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cut", choices=("24", "36", "official"), required=True)
+    parser.add_argument("--cut", choices=("12", "24", "36", "official"), required=True)
     parser.add_argument("--features", choices=("base", "windows", "semantic", "behavior",
                                                "feed_stage", "feed_exposure", "feed", "feed_order",
-                                               "cold_history_tree", "cold_graph_tree", "cold_market_tree"), required=True)
+                                               "cold_history_tree", "cold_graph_tree", "cold_market_tree",
+                                               "collaborative_tree", "audience_tree"), required=True)
     parser.add_argument("--model", choices=("lightgbm", "catboost"), required=True)
     parser.add_argument("--iterations", type=int, default=375)
     args = parser.parse_args()

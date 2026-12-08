@@ -15,6 +15,25 @@ from experiment import datasets, save_result
 from prepare import ROOT
 
 
+class CrossHead(nn.Module):
+    def __init__(self, size):
+        super().__init__()
+        self.project = nn.Sequential(nn.Linear(size, 192), nn.LayerNorm(192))
+        self.crosses = nn.ModuleList(
+            nn.Sequential(nn.Linear(192, 24, bias=False), nn.Linear(24, 192))
+            for _ in range(3)
+        )
+        self.head = nn.Sequential(nn.Linear(384, 128), nn.BatchNorm1d(128), nn.SiLU(),
+                                  nn.Dropout(.18), nn.Linear(128, 1))
+
+    def forward(self, features):
+        source = self.project(features)
+        state = source
+        for cross in self.crosses:
+            state = state + source * cross(state)
+        return self.head(torch.cat((state, source), dim=1))
+
+
 class CandidateScorer(nn.Module):
     def __init__(self, dense_size, sizes, content_size, variant, use_ids, item_effects=False):
         super().__init__()
@@ -27,6 +46,8 @@ class CandidateScorer(nn.Module):
         head_size = dense_size + 64 + sum(e.embedding_dim for e in self.cat) + len(self.queries) * 128
         self.head = nn.Sequential(nn.Linear(head_size, 128), nn.BatchNorm1d(128), nn.SiLU(), nn.Dropout(.18),
                                   nn.Linear(128, 64), nn.SiLU(), nn.Dropout(.15), nn.Linear(64, 1))
+        if variant == "cross":
+            self.head = CrossHead(head_size)
 
     def forward(self, dense, category, item, visits, visit_age, recent, recent_age, same_session, content):
         if self.training:
@@ -101,9 +122,10 @@ def score(model, arrays, catalog, size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cut", choices=("24", "36", "official"), required=True)
-    parser.add_argument("--variant", choices=("current", "visits", "sequence"), required=True)
+    parser.add_argument("--variant", choices=("current", "visits", "sequence", "cross"), required=True)
     parser.add_argument("--features", choices=("base", "windows", "feed_windows",
-                                               "cold_history", "cold_profile", "cold_graph", "cold_market"), default="windows")
+                                               "cold_history", "cold_profile", "cold_graph", "cold_market",
+                                               "collaborative", "audience"), default="windows")
     parser.add_argument("--content", choices=("pca", "raw"), default="pca")
     parser.add_argument("--epochs", type=int, default=6)
     parser.add_argument("--use-ids", action="store_true")

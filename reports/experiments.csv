@@ -17,3 +17,4 @@ H,:/^Проект: итоговая модель,configs/tabular.toml,"mean(affi
 I,:/^Проект: новые признаки,experiments/auc70/recorded/selection.json,Окна показов и эмбеддинги,CatBoost LightGBM MLP,Сравнить ансамбль на двух временных срезах train,0.65934624,,Веса выбраны внутри train
 J,:/^Проект: новые признаки,experiments/auc70/recorded/feed-selection.json,Порядок прошлых запросов,CatBoost LightGBM MLP,Проверить признаки глубины сессии,0.65984055,,"+0,00049 к I"
 K,:/^Проект: новые признаки,experiments/auc70/recorded/cold-selection.json,Совместные просмотры и относительная цена,LightGBM MLP + J,Улучшить прогноз для новых устройств,0.66088964,,"+0,00105 к J. ROC-AUC новых устройств 0,63185"
+L,:/^Проект: проверка моделей,experiments/auc70/recorded/next-selection.json,Частота показов у похожей аудитории и перемножение признаков,Две MLP + K,Проверить вклад новых моделей в ансамбль,0.66118576,,"+0,00030 к K. ROC-AUC новых устройств 0,63212"

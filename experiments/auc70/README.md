@@ -77,3 +77,5 @@ python experiments/auc70/verify_official.py
 Для проверки внимания используйте `--variant visits` и `--variant sequence` на тех же срезах. Если компоненты уже обучены, `official.py --score-only` повторно соберет смесь из прогнозов. `verify_official.py` заново получает прогнозы из сохраненных моделей. Метрики и состав лежат в [locked-ensemble-official.json](recorded/locked-ensemble-official.json) и [selection.json](recorded/selection.json).
 
 В следующем эксперименте признаки прошлых запросов подняли ROC-AUC на той же val до 0,65984. [Оценка позиции в ленте](feed/README.md)
+
+Совместные просмотры и сравнение цен подняли ROC-AUC до 0,66089. Добавление двух MLP со слоями перемножения дало 0,66119. [Новые устройства](cold/README.md) · [Последнее сравнение](next/README.md)

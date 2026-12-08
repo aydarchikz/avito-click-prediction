@@ -1,0 +1,2 @@
+net-cross-cold_market-{cut}-s42 max delta 0.0
+net-cross-audience-{cut}-s42-raw max delta 0.0

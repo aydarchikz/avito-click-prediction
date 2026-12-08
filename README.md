@@ -2,7 +2,7 @@
 
 Командный проект по практическому ML и инструментам ML и DL. Одна строка соответствует показу объявления. Цель — оценить вероятность клика по этому показу.
 
-На официальной val табличный CatBoost получил ROC-AUC 0,63864, логистическая регрессия — 0,63115. [Проверка временных признаков и сравнение версий](reports/causal.md).
+Итоговый ансамбль двух CatBoost получил **ROC-AUC 0,65773** на всех 200 000 показах официальной val. Табличный CatBoost дал 0,63864, логистическая регрессия 0,63115. [Сравнение моделей](reports/ranking.md) · [Презентация](reports/defense.pptx)
 
 ## Начало работы
 
@@ -29,6 +29,35 @@ python -m pip install -r requirements.txt
 Айдар и Роман работают в отдельных ветках от актуальной `main`. Каждый открывает свой pull request в `main` и запрашивает ревью у Андрея. Если есть замечания, автор вносит правки в ту же ветку. После проверки Андрей сливает оба pull request в `main`. Затем Айдар создаёт от обновлённой `main` ветку `integration/final-model`, сравнивает готовые варианты по val и готовит финальный прогноз. Андрей проверяет и сливает третий pull request.
 
 В Git публикуем код, настройки и агрегированные результаты. Датасет, построчные признаки и предсказания храним локально.
+
+## Итоговая модель
+
+Сначала подготовьте признаки на train и val. Затем обучите и оцените оба CatBoost. Все команды работают локально на CPU.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4
+python -m src.check_split
+python -m src.history_features --split train
+python -m src.history_features --split val
+for profile in affinity catalog; do
+  python -m src.tabular train --model catboost --profile "$profile" --history text-image
+  python -m src.tabular evaluate --model catboost --profile "$profile" --history text-image
+done
+python -m src.blend --split val
+```
+
+Выбор сделан по официальной val. Для итогового прогноза поровну усредняем вероятности двух моделей. После выбора распакуйте `test.parquet` и `sample_submission.csv` рядом с остальными данными и выполните команды ниже.
+
+```sh
+python -m src.check_split --include-test
+python -m src.history_features --split test
+for profile in affinity catalog; do
+  python -m src.tabular predict --model catboost --profile "$profile" --history text-image
+done
+python -m src.blend --split test
+```
+
+Выгрузка `artifacts/ensemble/submission.csv` содержит `row_id,click_probability` в порядке шаблона. Обе обученные модели лежат в `artifacts/{affinity,catalog}/catboost-text-image/model.joblib`. Если веса уже есть, пропустите обучение и поместите их по этим путям. [Выбор признаков и срезы качества](reports/ranking.md) · [Заметки к защите](reports/defense.md)
 
 ## Как воспроизвести табличный эксперимент
 
@@ -84,7 +113,5 @@ python -m src.tabular evaluate --model catboost --history text-image
 - Сравниваем логистическую регрессию и CatBoost с одинаковым набором входных признаков. Затем при фиксированных настройках CatBoost добавляем текстовое сходство с историей, а следующим шагом — визуальное.
 - Таблица истории для каждой выборки хранится локально в `artifacts/history/<split>.parquet`. Ключ — `row_id`, одна строка на каждый показ исходной выборки. Соединяем по ключу с проверкой полного совпадения наборов ключей, чтобы все модели оценивались на одних показах.
 - Фактические запуски фиксируем в [журнале экспериментов](reports/experiments.csv). Формат финального прогноза — `row_id,click_probability` по образцу `sample_submission.csv`.
-
-После выбора финальной модели команда `python -m src.tabular predict --model catboost` (с выбранным `--history`) загружает сохранённую модель, проверяет ключи `sample_submission.csv` и записывает вероятности в порядке шаблона. Для логистической регрессии укажите `--model logreg`.
 
 EDA и GitHub сдаём к 8 декабря, 23:59. Защита — 10 декабря, 19:00. [Условие проекта](https://docs.google.com/document/d/1-uLi1sn-9R8Wc72_IMDsPfqRkFoihmDor77bess9jdg/edit) · [Критерии оценивания](https://docs.google.com/document/d/1Marcod-DldxoiP6jjdFPutdM544_MpHx/edit)

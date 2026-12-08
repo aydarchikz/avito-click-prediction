@@ -12,7 +12,7 @@ from sklearn.metrics import roc_auc_score
 def probabilities(path, row_ids):
     result = pd.read_csv(path, usecols=["row_id", "click_probability"]).set_index("row_id")
     if not result.index.is_unique or len(result) != len(row_ids) or not row_ids.isin(result.index).all():
-        raise ValueError(f"{path}: ключи прогнозов отличаются от ключей val.")
+        raise ValueError(f"{path}: ключи прогнозов отличаются от ключей выборки.")
     score = result.loc[row_ids, "click_probability"]
     if not score.between(0, 1).all():
         raise ValueError(f"{path}: ожидалась вероятность для каждого показа.")

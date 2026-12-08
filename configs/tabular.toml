@@ -24,3 +24,17 @@ category_fields = ["condition_furniture", "condition_clothing", "availability", 
 [past]
 strength = 20
 block_hours = 3
+
+[content]
+recent_minutes = 720
+components = 20
+
+[ranking.affinity]
+iterations = 375
+
+[ranking.catalog]
+iterations = 500
+
+[ensemble]
+profiles = ["affinity", "catalog"]
+history = "text-image"

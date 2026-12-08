@@ -1,4 +1,5 @@
-"""Проверка временных границ и ключей официальных train и val."""
+"""Проверка временных границ и ключей официальных разбиений."""
+import argparse
 import os
 from pathlib import Path
 
@@ -18,18 +19,26 @@ def read_keys(data_dir, split):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--include-test", action="store_true", help="Проверить test после выбора модели")
+    args = parser.parse_args()
     data_dir = Path(os.environ.get("AVITO_DATA_DIR", "data")).expanduser()
-    train, train_time = read_keys(data_dir, "train")
-    val, val_time = read_keys(data_dir, "val")
-    print(f"train: {len(train)} показов, минуты {train_time.min()}–{train_time.max()}")
-    print(f"val: {len(val)} показов, минуты {val_time.min()}–{val_time.max()}")
-    if train_time.max() >= val_time.min():
-        raise ValueError("Временные диапазоны пересекаются.")
-    for col in ["row_id", "request_id", "session_id"]:
-        shared = pd.Index(train[col].unique()).intersection(val[col].unique())
-        print(f"{col}: {len(shared)} общих ключей")
-        if len(shared):
-            raise ValueError(f"Между выборками повторяются {col}.")
+    splits = ("train", "val", "test") if args.include_test else ("train", "val")
+    seen = {field: pd.Index([]) for field in ("row_id", "request_id", "session_id")}
+    previous_end = -1
+    for split in splits:
+        rows, minutes = read_keys(data_dir, split)
+        print(f"{split}: {len(rows)} показов, минуты {minutes.min()}–{minutes.max()}")
+        if rows.empty or previous_end >= minutes.min():
+            raise ValueError("Пустое разбиение или пересечение временных диапазонов.")
+        previous_end = minutes.max()
+        for field, past in seen.items():
+            ids = pd.Index(rows[field].unique())
+            overlap = len(past.intersection(ids))
+            print(f"{field}: {overlap} общих ключей с предыдущими разбиениями")
+            if overlap:
+                raise ValueError(f"Между выборками повторяются {field}.")
+            seen[field] = past.union(ids, sort=False)
 
 
 if __name__ == "__main__":

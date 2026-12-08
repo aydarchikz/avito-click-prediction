@@ -11,7 +11,8 @@ import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 from src.tabular import (
-    PROFILES, append_stats, build_model, load_split, model_config, prepare_fit, read_context, slice_auc,
+    HISTORY, PROFILES, append_stats, augment, build_model, load_split, model_config,
+    prepare_fit, read_context, slice_auc,
 )
 
 
@@ -19,6 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=["logreg", "catboost"], required=True)
     parser.add_argument("--profile", choices=PROFILES, required=True)
+    parser.add_argument("--history", choices=HISTORY, default="none")
     parser.add_argument("--config", type=Path, default=Path("configs/tabular.toml"))
     parser.add_argument("--cutoff-hour", type=int, choices=[24, 36], default=24)
     parser.add_argument("--iterations", type=int, help="Число деревьев для сравнения на train")
@@ -31,7 +33,8 @@ def main():
         config["catboost"]["iterations"] = args.iterations
     data = Path(os.environ.get("AVITO_DATA_DIR", config["data_dir"])).expanduser()
     root = Path(config["artifacts_dir"])
-    x, y = load_split(data, root / "history", "train", config, [])
+    x, y = load_split(data, root / "history", "train", config, HISTORY[args.history])
+    x, _ = augment(x, data, "train", config)
     keys = read_context(data, "train").loc[x.index]
     absolute_hour = 24 * keys["day_index"].astype(int) + keys["hour"]
     valid = absolute_hour.ge(args.cutoff_hour)
@@ -51,6 +54,7 @@ def main():
     labels = y.loc[valid]
     record = {
         "model": args.model, "profile": args.profile, "cutoff_hour": args.cutoff_hour,
+        "history": args.history,
         "iterations": config["catboost"]["iterations"] if args.model == "catboost" else None,
         "train_rows": int(fit.sum()), "validation_rows": len(labels),
         "purged": int((~(fit | valid)).sum()), "known_items_rows": int(known.sum()),
@@ -65,6 +69,8 @@ def main():
     suffix = f"-h{args.cutoff_hour}" if args.cutoff_hour != 24 else ""
     if args.iterations is not None:
         suffix += f"-i{args.iterations}"
+    if args.history != "none":
+        suffix += f"-{args.history}"
     (out / f"{args.model}-{args.profile}{suffix}.json").write_text(encoded + "\n")
     print(encoded, flush=True)
 

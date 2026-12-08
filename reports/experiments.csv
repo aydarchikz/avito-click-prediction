@@ -10,3 +10,7 @@ B1,:/^Исправить временную утечку в признаках �
 B2,2cde7a8,configs/tabular.toml,"profile=repeat, history=none",catboost,Повторить исправленный контроль Айдара,0.63864372,15.38,ROC-AUC совпал с B1
 C,2cde7a8,configs/tabular.toml,"profile=repeat, history=text",catboost,Проверить вклад среднего сходства по тексту,0.63923409,47.54,"+0,00059 к B2. Парный интервал включает ноль"
 D,2cde7a8,configs/tabular.toml,"profile=repeat, history=text-image",catboost,Проверить вклад среднего сходства по фото,0.63939418,47.77,"+0,00016 к C. Парный интервал включает ноль"
+E,:/^Проект: итоговая модель,configs/tabular.toml,"profile=stream, history=text-image",catboost,Проверить вклад показов из предыдущих минут,0.65523916,57.41,"+0,01584 к D при 175 деревьях"
+F,:/^Проект: итоговая модель,configs/tabular.toml,"profile=affinity, history=text-image",catboost,Проверить сходство с недавними показами и расширенные счетчики,0.65722296,55.05,Лучшая отдельная модель
+G,:/^Проект: итоговая модель,configs/tabular.toml,"profile=catalog, history=text-image",catboost,Добавить координаты PCA объявления,0.65664140,75.27,"Качество близко к F, прогнозы полезны для ансамбля"
+H,:/^Проект: итоговая модель,configs/tabular.toml,"mean(affinity, catalog), history=text-image",catboost ensemble,Проверить среднее двух прогнозов,0.65773196,,Выбран для выгрузки test

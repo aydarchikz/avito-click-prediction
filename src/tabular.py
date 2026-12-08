@@ -16,11 +16,14 @@ from filelock import FileLock
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from src.content import fit_projection, load_content_features, recent_similarity
+from src.history_features import load_embeddings
 from src.past import PastRates
+from src.stream_features import read_stream, stream_features
 
 HISTORY = {
     "none": [],
@@ -29,7 +32,9 @@ HISTORY = {
 }
 
 
-PROFILES = ("base", "attributes", "item", "item-user", "counts", "past", "repeat", "recent", "snapshot")
+STREAM_PROFILES = ("stream", "affinity", "catalog")
+PROFILES = ("base", "attributes", "item", "item-user", "counts", "past", "repeat",
+            "recent", "snapshot", *STREAM_PROFILES)
 
 
 def model_config(config, profile):
@@ -42,7 +47,8 @@ def model_config(config, profile):
         cats.append("item_id")
     if profile == "item-user":
         cats.append("user_id")
-    return dict(config, categorical=cats, profile=profile)
+    catboost = config["catboost"] | config.get("ranking", {}).get(profile, {})
+    return dict(config, categorical=cats, profile=profile, catboost=catboost)
 
 
 def indexed(frame):
@@ -101,14 +107,38 @@ def append_stats(table, stats, profile):
 
 
 def prepare_fit(table, target, keys, config):
-    if config["profile"] not in ("counts", "past", "repeat", "recent", "snapshot"):
+    profile = config["profile"]
+    interactions = ("repeat", "recent", "snapshot", *STREAM_PROFILES)
+    if profile not in ("counts", "past", *interactions):
         return table, None
     options = config["past"]
-    profile = config["profile"]
-    encoder = PastRates(options["strength"], interactions=profile in ("repeat", "recent", "snapshot"),
+    encoder = PastRates(options["strength"], interactions=profile in interactions,
                         recency={"recent": "event", "snapshot": "snapshot"}.get(profile))
     stats = encoder.fit_transform(keys, target, options["block_hours"])
     return append_stats(table, stats, config["profile"]), encoder
+
+
+def augment(table, data_dir, split, config, projection=None):
+    profile = config["profile"]
+    if profile not in STREAM_PROFILES:
+        return table, None
+
+    keys, ids = read_stream(data_dir, split)
+    extended = profile != "stream"
+    stats = stream_features(keys, extended=extended).loc[ids].loc[table.index]
+    table = append_stats(table, stats, profile)
+    if not extended:
+        return table, None
+
+    options = config["content"]
+    embeddings = load_embeddings(data_dir)
+    if projection is None:
+        projection = {}
+        if profile == "catalog":
+            projection = fit_projection(embeddings[1], options["components"], config["seed"])
+    content = load_content_features(data_dir, split, embeddings, projection).loc[table.index]
+    affinity = recent_similarity(keys, table.index, embeddings, options["recent_minutes"])
+    return append_stats(table, pd.concat([content, affinity], axis=1), profile), projection
 
 
 def build_model(name, config, columns):
@@ -156,8 +186,11 @@ def evaluate(probability, table, target, known_item):
             auc = slice_auc(labels, group["p"])
             slices.append({"field": field, "value": str(value), "rows": len(group),
                            "clicks": int(labels.sum()), "roc_auc": auc})
-    return {"rows": len(target), "clicks": int(target.sum()),
-            "roc_auc": float(roc_auc_score(target, probability)), "slices": slices}
+    return {"rows": len(target), "clicks": int(target.sum()), "slices": slices,
+            "roc_auc": float(roc_auc_score(target, probability)),
+            "average_precision": float(average_precision_score(target, probability)),
+            "log_loss": float(log_loss(target, probability)),
+            "brier": float(brier_score_loss(target, probability))}
 
 
 def main():
@@ -189,12 +222,13 @@ def run(args, config, data_dir, history_dir, out, tmp):
         keys = read_context(data_dir, "train").loc[table.index]
         prep_start = perf_counter()
         table, encoder = prepare_fit(table, target, keys, config)
+        table, projection = augment(table, data_dir, "train", config)
         prep_seconds = perf_counter() - prep_start
         model = build_model(args.model, config, table.columns)
         start = perf_counter()
         model.fit(table, target)
         seconds = perf_counter() - start
-        payload = {"encoder": encoder, "known_items": keys["item_id"].unique(),
+        payload = {"encoder": encoder, "projection": projection, "known_items": keys["item_id"].unique(),
                    "prep_seconds": prep_seconds, "model": model, "config": config, "history": args.history,
                    "train_rows": len(table), "fit_seconds": seconds}
         joblib.dump(payload, tmp / bundle.name)
@@ -214,6 +248,7 @@ def run(args, config, data_dir, history_dir, out, tmp):
     if payload.get("encoder") is not None:
         stats = payload["encoder"].transform(keys)
         table = append_stats(table, stats, payload["config"]["profile"])
+    table, _ = augment(table, data_dir, split, payload["config"], payload.get("projection"))
     start = perf_counter()
     probability = pd.Series(payload["model"].predict_proba(table)[:, 1],
                             index=table.index, name="click_probability")

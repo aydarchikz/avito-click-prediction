@@ -1,0 +1,5 @@
+lightgbm-feed_stage-{cut}-125 max delta 0.0
+catboost-base-{cut}-375 max delta 0.0
+net-current-feed_windows-{cut}-s42 max delta 0.0
+net-current-feed_windows-{cut}-s84 max delta 0.0
+net-current-feed_windows-{cut}-s42-raw max delta 0.0
